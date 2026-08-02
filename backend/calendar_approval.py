@@ -11,8 +11,9 @@ import hashlib
 import json
 import secrets
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any
 
 
 def hash_event_payload(event_payload: Mapping[str, Any]) -> str:
