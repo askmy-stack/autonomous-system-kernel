@@ -30,6 +30,8 @@ dependencies = [
     "requests>=2.31",
     # Vector DB
     "chromadb>=0.5",
+    # Rate limiting
+    "slowapi>=0.1.9",
 ]
 
 [project.optional-dependencies]

@@ -71,6 +71,24 @@ def test_chat_rejects_voice_output_channel(client):
     assert resp.status_code == 400
 
 
+def test_chat_stream_rate_limit_returns_429(monkeypatch):
+    monkeypatch.setenv("ASK_RATE_LIMIT_CHAT_STREAM", "2/minute")
+
+    async def _fake(user_input, session_id, chat_history):
+        yield "ok"
+
+    from backend import rate_limit as rl
+
+    rl.limiter.reset()
+    with patch("backend.main.astream_response", new=_fake):
+        from backend.main import app
+
+        with TestClient(app) as c:
+            assert c.post("/chat/stream", json={"message": "hi"}).status_code == 200
+            assert c.post("/chat/stream", json={"message": "hi"}).status_code == 200
+            assert c.post("/chat/stream", json={"message": "hi"}).status_code == 429
+
+
 def test_ops_backup_disabled_without_api_key(client):
     with patch("backend.middleware.settings") as mock_settings:
         mock_settings.ask_api_key = ""
