@@ -82,7 +82,13 @@ def test_create_event_with_approval_token(monkeypatch):
     from backend.tools import calendar_apple
 
     store = CalendarApprovalStore()
-    grant = store.request_approval("create_event")
+    event_payload = {
+        "title": "Focus",
+        "start_iso": "2026-07-08T10:00:00",
+        "end_iso": "2026-07-08T11:00:00",
+        "calendar": "Calendar",
+    }
+    grant = store.request_approval("create_event", event_payload)
     monkeypatch.setattr(calendar_apple, "approval_store", store)
 
     class FakeProvider:
@@ -107,14 +113,72 @@ def test_create_event_with_approval_token(monkeypatch):
     assert "Created event" in out
 
 
+def test_create_event_rejects_mismatched_payload(monkeypatch):
+    from backend.tools import calendar_apple
+
+    store = CalendarApprovalStore()
+    grant = store.request_approval(
+        "create_event",
+        {
+            "title": "Focus",
+            "start_iso": "2026-07-08T10:00:00",
+            "end_iso": "2026-07-08T11:00:00",
+            "calendar": "Calendar",
+        },
+    )
+    monkeypatch.setattr(calendar_apple, "approval_store", store)
+
+    class FakeProvider:
+        def get_events(self, start, end):
+            return []
+
+        def create_event(self, event: CalendarEventInput) -> str:
+            return "evt-99"
+
+        def update_event(self, event_id: str, event: CalendarEventInput) -> bool:
+            return True
+
+    monkeypatch.setattr(calendar_apple, "_provider", lambda: FakeProvider())
+    out = calendar_apple.create_calendar_event.invoke(
+        {
+            "title": "Different",
+            "start_iso": "2026-07-08T10:00:00",
+            "end_iso": "2026-07-08T11:00:00",
+            "approval_token": grant.token,
+        }
+    )
+    assert "mismatched" in out.lower() or "invalid" in out.lower()
+
+
 def test_calendar_approve_endpoint():
     from fastapi.testclient import TestClient
 
     from backend.main import app
 
     with TestClient(app) as client:
-        resp = client.post("/calendar/approve", json={"action": "create_event"})
+        resp = client.post(
+            "/calendar/approve",
+            json={
+                "action": "create_event",
+                "event": {
+                    "title": "Focus",
+                    "start_iso": "2026-07-08T10:00:00",
+                    "end_iso": "2026-07-08T11:00:00",
+                },
+            },
+        )
     assert resp.status_code == 200
     data = resp.json()
     assert data["action"] == "create_event"
     assert data["approval_token"]
+    assert data["event_hash"]
+
+
+def test_calendar_approve_rejects_blank_event():
+    from fastapi.testclient import TestClient
+
+    from backend.main import app
+
+    with TestClient(app) as client:
+        resp = client.post("/calendar/approve", json={"action": "create_event", "event": {}})
+    assert resp.status_code == 422

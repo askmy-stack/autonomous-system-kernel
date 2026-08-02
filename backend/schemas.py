@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 InputChannel = Literal["text", "voice"]
 OutputChannel = Literal["text", "voice"]
@@ -39,6 +39,16 @@ class SttTranscribeRequest(BaseModel):
 
 class CalendarApproveRequest(BaseModel):
     action: str = Field(description="create_event or update_event")
+    event: dict[str, Any] = Field(
+        description="Explicit event payload bound into the approval token hash"
+    )
+
+    @field_validator("event")
+    @classmethod
+    def _event_required(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if not value:
+            raise ValueError("event payload is required")
+        return value
 
 
 class RestoreRequest(BaseModel):

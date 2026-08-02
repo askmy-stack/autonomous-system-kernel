@@ -18,14 +18,20 @@ def _provider() -> AppleCalendarProvider:
     return AppleCalendarProvider()
 
 
-def _require_approval(approval_token: str, action: str) -> str | None:
+def _require_approval(approval_token: str, action: str, event_payload: dict) -> str | None:
     if not approval_token:
         return (
             f"Calendar {action} requires explicit user approval. "
-            "Call POST /calendar/approve with action name, then retry with approval_token."
+            "Call POST /calendar/approve with action and event payload, "
+            "then retry with approval_token."
         )
-    if not approval_store.consume(approval_token, action):
-        return "Invalid or expired approval token. Request a new approval token."
+    if not event_payload:
+        return "Calendar approval requires an explicit event payload matching the approved event."
+    if not approval_store.consume(approval_token, action, event_payload):
+        return (
+            "Invalid, expired, or mismatched approval token. "
+            "Request a new approval for this exact event payload."
+        )
     return None
 
 
@@ -89,7 +95,13 @@ def create_calendar_event(
     approval_token: str = "",
 ) -> str:
     """Create a calendar event. Requires approval_token from POST /calendar/approve."""
-    err = _require_approval(approval_token, "create_event")
+    event_payload = {
+        "title": title,
+        "start_iso": start_iso,
+        "end_iso": end_iso,
+        "calendar": calendar,
+    }
+    err = _require_approval(approval_token, "create_event", event_payload)
     if err:
         return err
     start = datetime.fromisoformat(start_iso)
@@ -109,7 +121,13 @@ def update_calendar_event(
     approval_token: str = "",
 ) -> str:
     """Update a calendar event. Requires approval_token from POST /calendar/approve."""
-    err = _require_approval(approval_token, "update_event")
+    event_payload = {
+        "event_id": event_id,
+        "title": title,
+        "start_iso": start_iso,
+        "end_iso": end_iso,
+    }
+    err = _require_approval(approval_token, "update_event", event_payload)
     if err:
         return err
     start = datetime.fromisoformat(start_iso)
