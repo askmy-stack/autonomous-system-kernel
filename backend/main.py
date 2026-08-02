@@ -340,10 +340,16 @@ def calendar_approve(req: CalendarApproveRequest):
     """Issue a short-lived approval token required for calendar mutations."""
     if req.action not in {"create_event", "update_event"}:
         raise HTTPException(status_code=400, detail="action must be create_event or update_event")
-    grant = approval_store.request_approval(req.action)
+    if not req.event:
+        raise HTTPException(status_code=400, detail="event payload is required")
+    try:
+        grant = approval_store.request_approval(req.action, req.event)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "approval_token": grant.token,
         "action": grant.action,
+        "event_hash": grant.event_hash,
         "expires_in_seconds": approval_store.ttl_seconds,
         "message": "User must confirm this action before the token is used.",
     }
