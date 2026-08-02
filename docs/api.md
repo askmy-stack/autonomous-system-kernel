@@ -46,7 +46,7 @@ Probe Ollama/OpenAI/OpenRouter availability.
 
 ### `POST /chat/stream`
 
-SSE stream. No TTS is produced.
+SSE stream. No TTS is produced. Rate limited per IP (`ASK_RATE_LIMIT_CHAT_STREAM`, default `30/minute`).
 
 **Request:**
 ```json
@@ -82,6 +82,8 @@ Non-streaming text chat (SDK-friendly).
 ## Voice (voice-in → voice-out)
 
 ### `POST /voice/chat`
+
+Voice-in → voice-out. Rate limited per IP (`ASK_RATE_LIMIT_VOICE_CHAT`, default `20/minute`).
 
 Transcript in, agent response + TTS audio out.
 

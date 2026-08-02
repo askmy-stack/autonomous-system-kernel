@@ -18,9 +18,11 @@ import os
 from collections.abc import AsyncIterator
 
 import structlog
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from backend.calendar_approval import approval_store
 from backend.config import settings
@@ -41,6 +43,7 @@ from backend.ops import (
 )
 from backend.providers import effective_model_name, resolve_provider
 from backend.providers.health import check_all_providers
+from backend.rate_limit import chat_stream_rate_limit, limiter, voice_chat_rate_limit
 from backend.schemas import (
     CalendarApproveRequest,
     ChatEnvelope,
@@ -72,6 +75,9 @@ app = FastAPI(
     version="1.2.0",
     description="Personal AI assistant backend with tool-calling, vector memory, and streaming.",
 )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 configure_cors(app)
 app.add_middleware(ClientHeaderMiddleware)
@@ -211,8 +217,12 @@ async def voice_stt_stream(websocket: WebSocket):
 
 
 @app.post("/chat/stream")
-async def chat_stream(req: ChatRequest, request: Request):
-    """Stream an agent response. Text-in → text-out (no TTS)."""
+@limiter.limit(chat_stream_rate_limit)
+async def chat_stream(request: Request, response: Response, req: ChatRequest):
+    """Stream an agent response. Text-in → text-out (no TTS).
+
+    Rate limited per IP (ASK_RATE_LIMIT_CHAT_STREAM, default 30/minute).
+    """
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty")
     if req.output_channel == "voice":
@@ -292,8 +302,12 @@ async def chat_sync(req: ChatRequest, request: Request):
 
 
 @app.post("/voice/chat")
-async def voice_chat(req: VoiceChatRequest, request: Request):
-    """Voice-in → voice-out: transcript → agent response → TTS audio."""
+@limiter.limit(voice_chat_rate_limit)
+async def voice_chat(request: Request, response: Response, req: VoiceChatRequest):
+    """Voice-in → voice-out: transcript → agent response → TTS audio.
+
+    Rate limited per IP (ASK_RATE_LIMIT_VOICE_CHAT, default 20/minute).
+    """
     metrics["voice_requests"] += 1
     transcript = voice_service.transcribe_text(req.transcript)
     if not transcript:

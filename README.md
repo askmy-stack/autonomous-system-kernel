@@ -233,8 +233,9 @@ mypy backend/ --ignore-missing-imports
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Liveness check (provider + model) |
-| `POST` | `/chat/stream` | Stream agent response |
-| `POST` | `/voice/chat` | Voice transcript in, response + audio out |
+| `POST` | `/chat/stream` | Stream agent response (rate limited: `ASK_RATE_LIMIT_CHAT_STREAM`, default `30/minute`) |
+| `POST` | `/chat` | Non-streaming text chat |
+| `POST` | `/voice/chat` | Voice transcript → agent → TTS (rate limited: `ASK_RATE_LIMIT_VOICE_CHAT`, default `20/minute`) |
 | `POST` | `/voice/tts` | Text to local synthesized speech payload |
 | `POST` | `/voice/stt/transcribe` | Chunked/base64 audio STT with browser fallback |
 | `GET` | `/voice/stt/status` | Available STT backends |
