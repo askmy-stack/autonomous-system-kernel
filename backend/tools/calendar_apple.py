@@ -18,6 +18,24 @@ def _provider() -> AppleCalendarProvider:
     return AppleCalendarProvider()
 
 
+def _parse_tz_aware_iso(value: str, field_name: str) -> datetime:
+    """Parse an ISO-8601 datetime string and require an explicit timezone offset."""
+    normalized = f"{value[:-1]}+00:00" if value.endswith(("Z", "z")) else value
+    try:
+        dt = datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid {field_name} '{value}': expected a timezone-aware ISO-8601 datetime "
+            "(e.g. '2026-12-31T09:00:00Z' or '2026-12-31T09:00:00-05:00')."
+        ) from exc
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(
+            f"{field_name} '{value}' must include a timezone offset "
+            "(e.g. '2026-12-31T09:00:00Z' or '2026-12-31T09:00:00-05:00')."
+        )
+    return dt
+
+
 def _require_approval(approval_token: str, action: str, event_payload: dict) -> str | None:
     if not approval_token:
         return (
@@ -94,7 +112,7 @@ def create_calendar_event(
     calendar: str = "Calendar",
     approval_token: str = "",
 ) -> str:
-    """Create a calendar event. Requires approval_token from POST /calendar/approve."""
+    """Create a calendar event. Requires approval_token from POST /calendar/approve and timezone-aware ISO-8601 datetimes."""
     event_payload = {
         "title": title,
         "start_iso": start_iso,
@@ -104,8 +122,11 @@ def create_calendar_event(
     err = _require_approval(approval_token, "create_event", event_payload)
     if err:
         return err
-    start = datetime.fromisoformat(start_iso)
-    end = datetime.fromisoformat(end_iso)
+    try:
+        start = _parse_tz_aware_iso(start_iso, "start_iso")
+        end = _parse_tz_aware_iso(end_iso, "end_iso")
+    except ValueError as exc:
+        return str(exc)
     event_id = _provider().create_event(
         CalendarEventInput(title=title, start=start, end=end, calendar=calendar)
     )
@@ -120,7 +141,7 @@ def update_calendar_event(
     end_iso: str,
     approval_token: str = "",
 ) -> str:
-    """Update a calendar event. Requires approval_token from POST /calendar/approve."""
+    """Update a calendar event. Requires approval_token from POST /calendar/approve and timezone-aware ISO-8601 datetimes."""
     event_payload = {
         "event_id": event_id,
         "title": title,
@@ -130,8 +151,11 @@ def update_calendar_event(
     err = _require_approval(approval_token, "update_event", event_payload)
     if err:
         return err
-    start = datetime.fromisoformat(start_iso)
-    end = datetime.fromisoformat(end_iso)
+    try:
+        start = _parse_tz_aware_iso(start_iso, "start_iso")
+        end = _parse_tz_aware_iso(end_iso, "end_iso")
+    except ValueError as exc:
+        return str(exc)
     ok = _provider().update_event(
         event_id,
         CalendarEventInput(title=title, start=start, end=end),

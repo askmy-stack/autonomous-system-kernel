@@ -210,6 +210,8 @@ curl -X POST http://localhost:8000/calendar/approve -H 'Content-Type: applicatio
 # 2) Use approval_token in agent tool call (single-use, 5 min TTL)
 ```
 
+Calendar write tools (`create_calendar_event` and `update_calendar_event`) require timezone-aware ISO-8601 datetimes for `start_iso` and `end_iso` (for example, `2026-12-31T09:00:00Z` or `2026-12-31T09:00:00-05:00`). Naive datetimes without a timezone offset are rejected.
+
 ---
 
 ## Development
